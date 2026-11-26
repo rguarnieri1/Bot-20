@@ -63,6 +63,7 @@ public class BacktestService
 
         // Riscaldamento: almeno WarmupCandles + 60 candele del timeframe (1d → 120 giorni), minimo 20 giorni
         var warmup = TimeSpan.FromTicks(Math.Max(TimeSpan.FromDays(MinWarmupDays).Ticks, TimeframeToTimeSpan(timeframe).Ticks * (WarmupCandles + 60)));
+        if (warmup < TimeSpan.FromDays(450)) warmup = TimeSpan.FromDays(450); // come il live: servono almeno 205 candele (EMA200)
         var historyFrom = startDate - warmup;
 
         await _dataService.LoadAsync(historyFrom, endDate, requestedSymbols);
@@ -148,6 +149,10 @@ public class BacktestService
             .Distinct()
             .OrderBy(t => t)
             .ToList();
+
+        var testedSessions = timeline.Where(t => t >= startDate).ToList();
+        backtestResult.Sessions = testedSessions.Count;
+        decimal openSum = 0m;
 
         foreach (var time in timeline)
         {
@@ -248,7 +253,9 @@ public class BacktestService
                 }
 
                 maxConcurrent = Math.Max(maxConcurrent, openPositions.Count);
-                maxCommitted = Math.Max(maxCommitted, openPositions.Values.Sum(p => p.Trade.EntryPrice * p.Size));
+                var committed = openPositions.Values.Sum(p => p.Trade.EntryPrice * p.Size);
+                maxCommitted = Math.Max(maxCommitted, committed);
+                openSum += openPositions.Count;
             }
 
             // c) Equity a valore di mercato (realizzato + non realizzato) per il drawdown massimo
@@ -267,6 +274,8 @@ public class BacktestService
         // Le posizioni ancora aperte a fine periodo NON vengono contate: le metriche considerano solo i trade chiusi
         // da stop loss o take profit.
         closedAtEnd = openPositions.Count;
+        backtestResult.OpenAtEnd = closedAtEnd;
+        backtestResult.AvgOpenPositions = backtestResult.Sessions > 0 ? openSum / backtestResult.Sessions : 0m;
 
         backtestResult.Metrics = _riskManager.CalculatePerformanceMetrics(backtestResult.Trades);
 
@@ -352,6 +361,14 @@ public class BacktestService
         sb.AppendLine($"   • Serie massima di vincite consecutive: {result.Metrics.MaxConsecutiveWins}");
         sb.AppendLine($"   • Serie massima di perdite consecutive: {result.Metrics.MaxConsecutiveLosses}");
 
+        var years = (decimal)(result.EndDate - result.StartDate).TotalDays / 365.25m;
+        sb.AppendLine($"\n📅 RIEPILOGO ANNUALE (per data di chiusura, al netto delle commissioni, prima delle tasse):");
+        foreach (var g in result.Trades.Where(t => t.CloseTime.HasValue).GroupBy(t => t.CloseTime!.Value.Year).OrderBy(g => g.Key))
+            sb.AppendLine($"   • ANNO {g.Key}: {g.Count()} trade | P&L €{g.Sum(t => t.Profit ?? 0):F2}");
+        sb.AppendLine($"   • P&L medio annuo prima delle tasse: €{pnlBeforeTax / years:F2} (su {years:F2} anni)");
+        sb.AppendLine($"   • Sedute testate: {result.Sessions} | trade chiusi per seduta: {(result.Sessions > 0 ? (decimal)result.Trades.Count / result.Sessions : 0):F3} | trade per anno: {result.Trades.Count / years:F1}");
+        sb.AppendLine($"   • Posizioni aperte in media: {result.AvgOpenPositions:F2} | ancora aperte a fine periodo (escluse): {result.OpenAtEnd}");
+
         var byMonth = result.Trades
             .Where(t => t.CloseTime.HasValue)
             .GroupBy(t => new DateTime(t.CloseTime!.Value.Year, t.CloseTime.Value.Month, 1))
@@ -422,6 +439,9 @@ public class BacktestResult
     public decimal MaxCapitalCommitted { get; set; }
     public decimal TotalCapitalInvested { get; set; }
     public decimal MaxDrawdownAmount { get; set; }
+    public int Sessions { get; set; }
+    public int OpenAtEnd { get; set; }
+    public decimal AvgOpenPositions { get; set; }
     public List<Trade> Trades { get; set; } = new();
     public List<AnalysisResult> AnalysisResults { get; set; } = new();
     public PerformanceMetrics Metrics { get; set; } = new();
