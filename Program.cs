@@ -6,7 +6,7 @@ using Newtonsoft.Json.Linq;
 // In esecuzione normale il bot scrive solo a schermo: nessun file cycles_yyyy-MM-dd.log.
 if (Environment.GetCommandLineArgs().Skip(1).FirstOrDefault()?.StartsWith("--backtest", StringComparison.OrdinalIgnoreCase) == true)
     FileLogger.Install(Path.Combine(AppContext.BaseDirectory, "Logs"), "backtest");
-Console.WriteLine($"▶️  Avvio Bot 19 - {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC - eseguibile in {AppContext.BaseDirectory}");
+Console.WriteLine($"▶️  Avvio Bot 20 - {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC - eseguibile in {AppContext.BaseDirectory}");
 
 // Qualsiasi errore che chiude il processo viene scritto a schermo, così si sa perché il bot si è fermato
 AppDomain.CurrentDomain.UnhandledException += (_, e) =>
@@ -17,13 +17,13 @@ TaskScheduler.UnobservedTaskException += (_, e) =>
     e.SetObserved();
 };
 AppDomain.CurrentDomain.ProcessExit += (_, _) =>
-    Console.WriteLine($"⏹️  Bot 19 terminato - {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
+    Console.WriteLine($"⏹️  Bot 20 terminato - {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
 Console.CancelKeyPress += (_, _) =>
     Console.WriteLine("⏹️  Chiusura richiesta con Ctrl+C");
 
 Console.WriteLine(@"
 ╔════════════════════════════════════════════════════════╗
-║  🤖 Bot 19 - Swing trading long+short (Yahoo Finance)  ║
+║  🤖 Bot 20 - Swing trading SHORT (Yahoo Finance)  ║
 ║                 Backtest + Live Trading                ║
 ╚════════════════════════════════════════════════════════╝
 ");
@@ -39,14 +39,19 @@ var tradingSettings = appSettings["TradingSettings"] ?? throw new InvalidOperati
 var marketSettings = appSettings["MarketMonitoring"] ?? throw new InvalidOperationException("appsettings.json: sezione MarketMonitoring mancante");
 decimal CapitalPerTrade = tradingSettings.Value<decimal?>("CapitalPerTrade") ?? throw new InvalidOperationException("appsettings.json: CapitalPerTrade mancante");
 decimal RewardRiskRatio =tradingSettings.Value<decimal?>("RewardRiskRatio") ?? throw new InvalidOperationException("appsettings.json: RewardRiskRatio mancante");
-BotCripto.Strategies.SwingTradingLongStrategy.AllowLongs = tradingSettings.Value<bool?>("AllowLong") ?? true;
-BotCripto.Strategies.SwingTradingLongStrategy.AllowShorts = tradingSettings.Value<bool?>("AllowShort") ?? true;
-BotCripto.Strategies.SwingTradingLongStrategy.UseMarketRegimeFilter = tradingSettings.Value<bool?>("UseMarketRegimeFilter") ?? false;
-Console.WriteLine($"⚙️  Direzioni: long={(BotCripto.Strategies.SwingTradingLongStrategy.AllowLongs ? "ON" : "OFF")}, short={(BotCripto.Strategies.SwingTradingLongStrategy.AllowShorts ? "ON" : "OFF")}, filtro regime={(BotCripto.Strategies.SwingTradingLongStrategy.UseMarketRegimeFilter ? "ON" : "OFF")}");
-BotCripto.Strategies.SwingTradingLongStrategy.AtrStopBuffer = tradingSettings.Value<decimal?>("AtrStopBuffer") ?? 12m;
-BotCripto.Strategies.SwingTradingLongStrategy.MinStopPercent = tradingSettings.Value<decimal?>("MinStopPercent") ?? 0.30m;
-BotCripto.Strategies.SwingTradingLongStrategy.MaxStopPercent = tradingSettings.Value<decimal?>("MaxStopPercent") ?? 0.70m;
-Console.WriteLine($"⚙️  Stop: buffer {BotCripto.Strategies.SwingTradingLongStrategy.AtrStopBuffer} ATR, ampiezza {BotCripto.Strategies.SwingTradingLongStrategy.MinStopPercent:P0}-{BotCripto.Strategies.SwingTradingLongStrategy.MaxStopPercent:P0}");
+BotCripto.Strategies.SwingTradingShortStrategy.AllowShorts = tradingSettings.Value<bool?>("AllowShort") ?? true;
+BotCripto.Strategies.SwingTradingShortStrategy.UseMarketRegimeFilter = tradingSettings.Value<bool?>("UseMarketRegimeFilter") ?? false;
+BotCripto.Strategies.StrategyOptions.AtrStopBuffer = tradingSettings.Value<decimal?>("AtrStopBuffer") ?? BotCripto.Strategies.StrategyOptions.AtrStopBuffer;
+BotCripto.Strategies.StrategyOptions.MinStopPercent = tradingSettings.Value<decimal?>("MinStopPercent") ?? BotCripto.Strategies.StrategyOptions.MinStopPercent;
+BotCripto.Strategies.StrategyOptions.MaxStopPercent = tradingSettings.Value<decimal?>("MaxStopPercent") ?? BotCripto.Strategies.StrategyOptions.MaxStopPercent;
+// Solo backtest/ottimizzazione: --set Nome=valore,Nome2=valore2 sovrascrive i parametri di StrategyOptions
+{
+    var setArgs = Environment.GetCommandLineArgs();
+    for (int a = 1; a < setArgs.Length - 1; a++)
+        if (setArgs[a] == "--set") BotCripto.Strategies.StrategyOptions.Apply(setArgs[a + 1]);
+}
+Console.WriteLine($"⚙️  Short={(BotCripto.Strategies.SwingTradingShortStrategy.AllowShorts ? "ON" : "OFF")}, filtro regime FTSE MIB={(BotCripto.Strategies.SwingTradingShortStrategy.UseMarketRegimeFilter ? "ON" : "OFF")}");
+Console.WriteLine($"⚙️  Parametri: {BotCripto.Strategies.StrategyOptions.Describe()}");
 string Timeframe = marketSettings.Value<string>("TimeframeForCandlesticks") ?? throw new InvalidOperationException("appsettings.json: TimeframeForCandlesticks mancante");
 
 // I dati Yahoo Finance (YFSharp) usati dal bot sono solo candele giornaliere
@@ -86,10 +91,14 @@ else if (isRealBacktestMode)
             symbolsFile = cmdArgs[++a];
         else if (cmdArgs[a] == "--rr" && a + 1 < cmdArgs.Length)
             rewardRisk = decimal.Parse(cmdArgs[++a], System.Globalization.CultureInfo.InvariantCulture);
+        else if (cmdArgs[a] == "--set" && a + 1 < cmdArgs.Length)
+            a++; // già applicato sopra
         else
             positional.Add(cmdArgs[a]);
     }
 
+    if (BotCripto.Strategies.StrategyOptions.RewardRisk > 0)
+        rewardRisk = BotCripto.Strategies.StrategyOptions.RewardRisk;
     var endDate = DateTime.UtcNow;
     var startDate = endDate.AddDays(-30);
     var dateStyle = System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal;
@@ -116,9 +125,9 @@ async Task RunLiveAsync()
     var scheduler = new BotSchedulerService(Timeframe, RewardRiskRatio, CapitalPerTrade);
 
     Console.WriteLine("Strategia Principale Attiva:");
-    Console.WriteLine("  ⭐ Swing Trading (EMA20/50/200 + pullback RSI + ripartenza)");
+    Console.WriteLine("  ⭐ Swing Trading SHORT (breakdown dei minimi a 20 giorni con volume >= 2x, trend ribassista EMA20/50/200)");
     Console.WriteLine($"     • Configurazione: EMA 5, 10, 20, 30 su candele {Timeframe}");
-    Console.WriteLine("     • Filtri: Volume, Candle Body, RSI, Breakout Confirmation, Regime di mercato (FTSE MIB vs EMA50)");
+    Console.WriteLine("     • Filtri: Volume, Candle Body, RSI, Breakout Confirmation, Nessun filtro di regime");
     Console.WriteLine("     • Modalità: paper trading (segnali e trade simulati, nessun ordine reale)");
     Console.WriteLine("\nImpostazioni:");
     Console.WriteLine("  • Dati: Yahoo Finance (YFSharp), azioni italiane più grandi per capitalizzazione (candele giornaliere)");

@@ -1,4 +1,4 @@
-using Newtonsoft.Json;
+﻿using Newtonsoft.Json;
 using BotCripto.Data;
 using BotCripto.Models;
 using Microsoft.EntityFrameworkCore;
@@ -165,7 +165,7 @@ public class ReportingService
         }
     }
 
-    // Con il database attivo le operazioni si leggono da SQL Server (bot19.bot19_trades); al primo avvio
+    // Con il database attivo le operazioni si leggono da SQL Server (bot20.bot20_trades); al primo avvio
     // la tabella vuota viene popolata con le operazioni già presenti in Data/trades.json.
     private void LoadTrades()
     {
@@ -241,7 +241,7 @@ public class ReportingService
         }
     }
 
-    // Salva l'operazione chiusa nella tabella bot19.bot19_operazioni_chiuse (solo con il database attivo);
+    // Salva l'operazione chiusa nella tabella bot20.bot20_operazioni_chiuse (solo con il database attivo);
     // una riga per trade: se esiste già non viene duplicata.
     private void SaveClosedTrade(Trade trade)
     {
@@ -264,7 +264,7 @@ public class ReportingService
 
     public List<Trade> GetAllTrades() => _trades;
 
-    // Salva un segnale nella tabella bot19.bot19_signals (solo con il database attivo)
+    // Salva un segnale nella tabella bot20.bot20_signals (solo con il database attivo)
     public void SaveSignal(SignalRecord signal)
     {
         if (!_useDatabase)
@@ -282,7 +282,7 @@ public class ReportingService
         }
     }
 
-    // Salva un ciclo nella tabella bot19.bot19_cycles (solo con il database attivo)
+    // Salva un ciclo nella tabella bot20.bot20_cycles (solo con il database attivo)
     public void SaveCycle(CycleRecord cycle)
     {
         if (!_useDatabase)

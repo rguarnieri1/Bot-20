@@ -1,7 +1,7 @@
-namespace BotCripto.Models;
+﻿namespace BotCripto.Models;
 
 // Segnale valido della strategia (AnalysisResult con IsSignal = true) calcolato sulle candele di crypto.com,
-// con gli indicatori e l'esito del Risk Manager. Salvato nella tabella bot19.bot19_signals.
+// con gli indicatori e l'esito del Risk Manager. Salvato nella tabella bot20.bot20_signals.
 public class SignalRecord
 {
     public long Id { get; set; }

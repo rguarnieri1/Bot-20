@@ -1,4 +1,4 @@
-# Esegue crea-tabella-cycles.sql su (localdb)\MSSQLLocalDB e scrive l'esito in crea-tabella-cycles-log.txt
+﻿# Esegue crea-tabella-cycles.sql su (localdb)\MSSQLLocalDB e scrive l'esito in crea-tabella-cycles-log.txt
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $log = Join-Path $dir 'crea-tabella-cycles-log.txt'
 "=== CREA TABELLA CYCLES $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ===" | Out-File $log -Encoding utf8
@@ -12,7 +12,7 @@ try {
         $cmd = $conn.CreateCommand(); $cmd.CommandText = $b; [void]$cmd.ExecuteNonQuery()
     }
     $cmd = $conn.CreateCommand()
-    $cmd.CommandText = "SELECT c.name + ' ' + t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id WHERE c.object_id = OBJECT_ID(N'bot19.bot19_cycles') ORDER BY c.column_id"
+    $cmd.CommandText = "SELECT c.name + ' ' + t.name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id WHERE c.object_id = OBJECT_ID(N'bot20.bot20_cycles') ORDER BY c.column_id"
     $r = $cmd.ExecuteReader(); "Colonne:" | Out-File $log -Append -Encoding utf8
     while ($r.Read()) { "  " + $r.GetString(0) | Out-File $log -Append -Encoding utf8 }
     $r.Close(); $conn.Close()

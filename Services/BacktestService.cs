@@ -29,13 +29,13 @@ public class BacktestService
 
     private readonly YahooDataService _dataService;
     private readonly RiskManager _riskManager;
-    private readonly SwingTradingLongStrategy _strategy;
+    private readonly SwingTradingShortStrategy _strategy;
 
     // Capitale investibile illimitato: ogni trade investe un importo fisso (capitalPerTrade), senza tetto totale
     public BacktestService(decimal rewardRiskRatio, decimal capitalPerTrade)
     {
         _dataService = new YahooDataService();
-        _strategy = new SwingTradingLongStrategy();
+        _strategy = new SwingTradingShortStrategy();
         _riskManager = new RiskManager(
             positionValue: capitalPerTrade,
             rewardRiskRatio: rewardRiskRatio,
@@ -92,7 +92,7 @@ public class BacktestService
         var marketCandles = _dataService.GetHistoricalCandles(YahooDataService.MarketSymbol, historyFrom, endDate);
         var marketRegime = new Dictionary<DateTime, bool?>();
         for (int i = 0; i < marketCandles.Count; i++)
-            marketRegime[marketCandles[i].Time] = SwingTradingLongStrategy.IsMarketBullish(Window(marketCandles, i));
+            marketRegime[marketCandles[i].Time] = SwingTradingShortStrategy.IsMarketBullish(Window(marketCandles, i));
 
         // 1) Scarica tutte le candele prima di simulare: il portafoglio va simulato in ordine cronologico
         //    su tutti i simboli insieme, per sapere in ogni momento quanto capitale è impegnato.
@@ -164,7 +164,27 @@ public class BacktestService
 
                 // Se in una stessa candela vengono toccati entrambi, assumiamo lo stop loss (ipotesi conservativa)
                 if (hitStop || hitTarget)
-                    ClosePosition(symbol, hitStop ? pos.StopLoss : pos.Target, time, !hitStop);
+                {
+                    // Gap: se la candela apre oltre lo stop si esce all'apertura (peggio dello stop)
+                    var stopFill = hitStop ? (pos.IsLong ? Math.Min(candle.Open, pos.StopLoss) : Math.Max(candle.Open, pos.StopLoss)) : pos.Target;
+                    ClosePosition(symbol, hitStop ? stopFill : pos.Target, time, !hitStop);
+                    continue;
+                }
+
+                pos.BarsHeld++;
+                // Uscita a tempo
+                if (StrategyOptions.MaxHoldDays > 0 && pos.BarsHeld >= StrategyOptions.MaxHoldDays)
+                {
+                    ClosePosition(symbol, candle.Close, time, false);
+                    continue;
+                }
+                // Trailing stop (short: lo stop scende seguendo la chiusura a X ATR)
+                if (StrategyOptions.TrailAtr > 0 && pos.Atr > 0 && !pos.IsLong)
+                {
+                    var trail = candle.Close + StrategyOptions.TrailAtr * pos.Atr;
+                    if (trail < pos.StopLoss)
+                        pos.StopLoss = trail;
+                }
             }
 
             // b) Nuovi segnali (solo dentro la finestra richiesta), dal più forte al più debole:
@@ -181,7 +201,10 @@ public class BacktestService
                         candidates.Add((symbol, candles[idx], analysis));
                 }
 
-                foreach (var (symbol, candle, analysis) in candidates.OrderByDescending(c => c.analysis.Indicators.GetValueOrDefault("SignalStrength")))
+                IEnumerable<(string symbol, Candle candle, AnalysisResult analysis)> ranked = candidates.OrderByDescending(c => c.analysis.Indicators.GetValueOrDefault("SignalStrength"));
+                if (StrategyOptions.MaxNewPerDay > 0)
+                    ranked = ranked.Take(StrategyOptions.MaxNewPerDay);
+                foreach (var (symbol, candle, analysis) in ranked)
                 {
                     totalSignals++;
 
@@ -210,6 +233,7 @@ public class BacktestService
                         StopLoss = sizing.StopLossPrice,
                         Target = sizing.TargetPrice,
                         Size = sizing.PositionSize,
+                        Atr = analysis.Indicators.GetValueOrDefault("ATR"),
                         Trade = new Trade
                         {
                             Symbol = symbol,
@@ -266,7 +290,7 @@ public class BacktestService
         var sb = new StringBuilder();
 
         sb.AppendLine("\n" + new string('═', 80));
-        sb.AppendLine("📊 BACKTEST REPORT - Bot 19 AZIONI ITALIANE (dati storici reali Yahoo Finance)");
+        sb.AppendLine("📊 BACKTEST REPORT - Bot 20 AZIONI ITALIANE (dati storici reali Yahoo Finance)");
         sb.AppendLine(new string('═', 80));
 
         sb.AppendLine($"\n📅 PERIODO TEST:");
@@ -377,6 +401,8 @@ internal class OpenPosition
     public decimal StopLoss { get; set; }
     public decimal Target { get; set; }
     public decimal Size { get; set; }
+    public decimal Atr { get; set; }
+    public int BarsHeld { get; set; }
     public Trade Trade { get; set; } = new();
 }
 

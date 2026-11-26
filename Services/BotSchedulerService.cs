@@ -12,7 +12,7 @@ public class BotSchedulerService
     private readonly YahooDataService _dataService;
     private readonly NotificationService _notificationService;
     private readonly ReportingService _reportingService;
-    private readonly SwingTradingLongStrategy _strategy;
+    private readonly SwingTradingShortStrategy _strategy;
     private readonly RiskManager _riskManager;
     private Timer? _marketCheckTimer;
     private Timer? _weeklyReportTimer;
@@ -39,7 +39,7 @@ public class BotSchedulerService
         _dataService = new YahooDataService();
         _notificationService = new NotificationService();
         _reportingService = new ReportingService();
-        _strategy = new SwingTradingLongStrategy();
+        _strategy = new SwingTradingShortStrategy();
         _riskManager = new RiskManager(
             positionValue: capitalPerTrade,   // importo fisso per trade (€)
             rewardRiskRatio: rewardRiskRatio, // take profit = R:R × distanza dello stop
@@ -57,7 +57,7 @@ public class BotSchedulerService
         }
 
         _isRunning = true;
-        Console.WriteLine("\n🤖 Bot 19 - Azioni italiane avviato! (paper trading: nessun ordine reale)");
+        Console.WriteLine("\n🤖 Bot 20 - Azioni italiane avviato! (paper trading: nessun ordine reale)");
         Console.WriteLine($"📊 Monitoraggio ogni {CheckInterval.TotalMinutes:F0} minuti, candele {_timeframe}...\n");
 
         // Esegui il primo controllo immediatamente
@@ -101,7 +101,7 @@ public class BotSchedulerService
         _isRunning = false;
         _marketCheckTimer?.Dispose();
         _weeklyReportTimer?.Dispose();
-        Console.WriteLine("\n🛑 Bot 19 - Azioni italiane fermato.");
+        Console.WriteLine("\n🛑 Bot 20 - Azioni italiane fermato.");
     }
 
     private async Task CheckMarketAsync()
@@ -170,9 +170,9 @@ public class BotSchedulerService
             else
             {
                 // Regime di mercato (FTSE MIB sopra/sotto la EMA50) sulla seduta appena chiusa: filtro direzionale della strategia
-                var marketBullish = SwingTradingLongStrategy.IsMarketBullish(marketClosed);
+                var marketBullish = SwingTradingShortStrategy.IsMarketBullish(marketClosed);
                 Console.WriteLine($"🕯️  Seduta del {lastClosedTime:yyyy-MM-dd} chiusa: ricerca segnali");
-                Console.WriteLine($"📊 Regime di mercato ({YahooDataService.MarketSymbol}): {(marketBullish == null ? "sconosciuto (nessun segnale)" : marketBullish.Value ? "rialzista" : "ribassista")}{(BotCripto.Strategies.SwingTradingLongStrategy.UseMarketRegimeFilter ? (marketBullish == true ? " (solo long)" : marketBullish == false ? " (solo short)" : "") : " - filtro regime disattivato: long e short")}");
+                Console.WriteLine($"📊 Regime di mercato ({YahooDataService.MarketSymbol}): {(marketBullish == null ? "sconosciuto (nessun segnale)" : marketBullish.Value ? "rialzista" : "ribassista")}{(BotCripto.Strategies.SwingTradingShortStrategy.UseMarketRegimeFilter ? (marketBullish == true ? " (solo long)" : marketBullish == false ? " (solo short)" : "") : " - filtro regime disattivato: long e short")}");
                 cycle.BtcRegime = marketBullish == null ? "Sconosciuto" : marketBullish.Value ? "Rialzista" : "Ribassista";
 
                 _lastScannedCandle = lastClosedTime;
@@ -270,7 +270,7 @@ public class BotSchedulerService
                     var trade = _reportingService.RecordTrade(
                         symbol,
                         entryPrice,
-                        "Swing Trading Long (Primary)",
+                        "Swing Trading Short (Primary)",
                         isLong,
                         positionResult.StopLossPrice,
                         positionResult.TargetPrice,
@@ -351,7 +351,7 @@ public class BotSchedulerService
         }
         finally
         {
-            // Salva il ciclo nella tabella bot19.bot19_cycles (anche se terminato con errore)
+            // Salva il ciclo nella tabella bot20.bot20_cycles (anche se terminato con errore)
             if (cycle != null)
             {
                 cycle.EndTime = DateTime.UtcNow;
